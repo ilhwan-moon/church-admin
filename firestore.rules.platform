@@ -1,0 +1,20 @@
+// 매일 성경 앱 firestore.rules 의 `match /databases/{database}/documents { ... }` 안에 그대로 추가합니다.
+// 최상위 관리자 UID 한 명만 읽고 씁니다. 교회 안 데이터(성도·질문·개인 기록)는 이 컬렉션에 두지 않습니다.
+function platformAdmin() { return request.auth != null && request.auth.uid == '8KqGQJENsKbP3Bog4JYORSQn9qZ2'; }
+
+match /platformChurches/{id} {
+  allow read: if platformAdmin();
+  allow create: if platformAdmin() && id.matches('^[a-z0-9][a-z0-9-]{1,29}$');
+  allow update: if platformAdmin();
+  allow delete: if false;                    // 삭제 없음: 비활성으로만
+}
+match /platformMetrics/{id} { allow read: if platformAdmin(); allow write: if false; }  // 집계는 서버 측 작업만 기록(1차: 비어 있음)
+match /platformInbox/{id} {
+  allow read, create, update: if platformAdmin();
+  allow delete: if false;
+}
+match /platformAudit/{id} {                  // 추가 전용
+  allow read: if platformAdmin();
+  allow create: if platformAdmin();
+  allow update, delete: if false;
+}
