@@ -17,6 +17,16 @@ function h(tag, attrs, ...kids) {
 const fmt = t => t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
 const tag = (t, c) => h('span', { class: 'tag ' + c }, t);
 const toast = m => { document.querySelector('.toast')?.remove(); const t = h('div', { class: 'toast', role: 'status' }, m); document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); };
+// 화면 안 확인 창. 취소하면 null, 확인하면 메모 글(없으면 빈 글)을 돌려준다.
+function ask(msg, memo) {
+  return new Promise(done => {
+    const input = memo ? h('input', { maxlength: 120, 'aria-label': '처리 메모(선택)', placeholder: '처리 메모(선택, 연락처 쓰지 않기)' }) : null;
+    const d = h('dialog', { class: 'card ask', 'aria-label': '확인' }, h('p', {}, msg), input,
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => d.close('no') }, '취소'), h('button', { class: 'btn primary', type: 'button', onclick: () => d.close('yes') }, '확인')));
+    d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'yes' ? (input ? input.value.trim() : '') : null); });
+    document.body.append(d); d.showModal();
+  });
+}
 const statusTag = s => tag(CHURCH_STATUS[s] || s, s === 'active' ? 'ok' : s === 'draft' ? 'info' : 'off');
 const inboxTag = s => tag(INBOX_STATUS[s], s === 'new' ? 'bad' : s === 'reviewing' ? 'warn' : s === 'done' ? 'ok' : 'off');
 const nameOf = id => data.churches.find(c => c.id === id)?.name || id;
@@ -39,19 +49,19 @@ function churchesView() {
   const missing = SEED_CHURCHES.filter(s => !data.churches.some(c => c.id === s.id));
   const seed = missing.length ? h('div', { class: 'card', style: 'margin-bottom:24px' },
     h('b', {}, '처음 등록'), h('p', { class: 'muted' }, `${missing.map(m => m.name).join(', ')} 을(를) 한 번에 등록합니다. LA는 기존 앱 연결 상태로, 나머지는 준비 중으로 시작합니다.`),
-    h('button', { class: 'btn primary', onclick: () => act(async () => { for (const m of missing) { await store.addChurch({ name: m.name, region: m.region, id: m.id }, data.churches); if (m.legacy) await store.updateChurch(m.id, { status: 'active', legacy: true, apps: m.apps }); } }, '4개 교회를 등록했습니다.') }, '4개 교회 등록')) : null;
+    h('button', { class: 'btn primary', onclick: () => act(async () => { for (const m of missing) { await store.addChurch({ name: m.name, region: m.region, id: m.id }, data.churches); if (m.legacy) await store.updateChurch(m.id, { status: 'active', legacy: true, apps: m.apps }); } }, `${missing.length}개 교회를 등록했습니다.`) }, `${missing.length}개 교회 등록`)) : null;
   const rows = data.churches.map(c => h('tr', {},
     h('td', { 'data-l': '교회' }, h('b', {}, c.name), h('div', { class: 'muted' }, c.region + (c.legacy ? ' · 기존 연결' : ''))),
     h('td', { 'data-l': '상태' }, statusTag(c.status)),
     h('td', { 'data-l': '사용 앱' }, h('div', { class: 'apps' }, APPS.filter(a => c.apps?.[a.id]).map(a => tag(a.name, 'info')), !Object.values(c.apps || {}).some(Boolean) ? h('span', { class: 'muted' }, '아직 없음') : null)),
     h('td', { 'data-l': '처리' }, h('div', { class: 'row' },
-      c.status !== 'active' ? h('button', { class: 'btn sm', onclick: () => confirm(`${c.name}을(를) 운영 중으로 바꿀까요?`) && act(() => store.updateChurch(c.id, { status: 'active' }), '운영 중으로 바꿨습니다.') }, '운영 시작') : null,
-      c.status === 'active' ? h('button', { class: 'btn sm', onclick: () => confirm(`${c.name}을(를) 비활성으로 바꿀까요? 데이터는 지워지지 않습니다.`) && act(() => store.updateChurch(c.id, { status: 'suspended' }), '비활성으로 바꿨습니다.') }, '비활성') : null,
+      c.status !== 'active' ? h('button', { class: 'btn sm', onclick: async () => await ask(`${c.name}을(를) 운영 중으로 바꿀까요?`) !== null && act(() => store.updateChurch(c.id, { status: 'active' }), '운영 중으로 바꿨습니다.') }, '운영 시작') : null,
+      c.status === 'active' ? h('button', { class: 'btn sm', onclick: async () => await ask(`${c.name}을(를) 비활성으로 바꿀까요? 데이터는 지워지지 않습니다.`) !== null && act(() => store.updateChurch(c.id, { status: 'suspended' }), '비활성으로 바꿨습니다.') }, '비활성') : null,
       h('details', {}, h('summary', { class: 'btn sm' }, '앱 설정'),
         h('div', { class: 'row', style: 'margin-top:8px' }, APPS.map(a => h('label', { class: 'row', style: 'color:inherit' }, h('input', { type: 'checkbox', style: 'width:20px;min-height:20px', checked: !!c.apps?.[a.id], onchange: e => act(() => store.updateChurch(c.id, { ['apps.' + a.id]: e.target.checked })) }), a.name)))))))
   );
   return [h('h1', {}, '교회'), h('p', { class: 'sub' }, '등록된 교회와 사용 중인 앱. 교회 안의 성도·질문 정보는 여기에 나오지 않습니다.'), seed,
-    data.churches.length ? h('table', {}, h('thead', {}, h('tr', {}, ['교회', '상태', '사용 앱', '처리'].map(t => h('th', {}, t)))), h('tbody', {}, rows)) : h('div', { class: 'empty' }, '등록된 교회가 없습니다. 위에서 4개 교회를 먼저 등록하세요.'),
+    data.churches.length ? h('table', {}, h('thead', {}, h('tr', {}, ['교회', '상태', '사용 앱', '처리'].map(t => h('th', {}, t)))), h('tbody', {}, rows)) : h('div', { class: 'empty' }, '등록된 교회가 없습니다. 위에서 교회를 먼저 등록하세요.'),
     h('h2', {}, '새 교회 등록'), form];
 }
 
@@ -76,7 +86,7 @@ function inboxView() {
     h('div', { class: 'row between' }, h('div', { class: 'row' }, tag(INBOX_KIND[i.kind], i.kind === 'approval' ? 'warn' : 'info'), inboxTag(i.status), h('span', { class: 'muted' }, `${nameOf(i.churchId)} · ${fmt(i.createdAt)}`))),
     h('p', { style: 'margin:8px 0 4px' }, h('b', {}, i.title)), i.body ? h('p', { class: 'muted', style: 'margin:0 0 8px' }, i.body) : null,
     i.note ? h('p', { class: 'muted', style: 'margin:0 0 8px' }, '메모: ' + i.note) : null,
-    INBOX_NEXT[i.status].length ? h('div', { class: 'row' }, INBOX_NEXT[i.status].map(to => h('button', { class: 'btn sm' + (to === 'done' ? ' primary' : ''), onclick: () => confirm(`"${i.title}" 을(를) ${INBOX_STATUS[to]}(으)로 바꿀까요?`) && act(() => store.setInbox(i.id, to, prompt('처리 메모(선택)') || '', i.status), INBOX_STATUS[to] + '으로 바꿨습니다.') }, to === 'reviewing' ? '검토 시작' : to === 'done' ? '승인·완료' : '반려'))) : null));
+    INBOX_NEXT[i.status].length ? h('div', { class: 'row' }, INBOX_NEXT[i.status].map(to => h('button', { class: 'btn sm' + (to === 'done' ? ' primary' : ''), onclick: async () => { const memo = await ask(`"${i.title}" 을(를) ${INBOX_STATUS[to]}(으)로 바꿀까요?`, true); if (memo !== null) act(() => store.setInbox(i.id, to, memo, i.status), INBOX_STATUS[to] + '으로 바꿨습니다.'); } }, to === 'reviewing' ? '검토 시작' : to === 'done' ? '승인·완료' : '반려'))) : null));
   const err = h('div', { class: 'err' });
   const form = h('form', { class: 'card', onsubmit: e => { e.preventDefault(); const f = new FormData(e.target); act(() => store.addInbox({ kind: f.get('kind'), churchId: f.get('church'), title: f.get('title').trim(), body: f.get('body').trim() }), '접수했습니다.').then(() => e.target.reset()); } },
     h('b', {}, '직접 접수'), h('p', { class: 'muted', style: 'margin:0' }, '전화·대화로 받은 요청을 기록합니다. 이름·연락처는 적지 않습니다.'),

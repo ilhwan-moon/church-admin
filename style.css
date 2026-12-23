@@ -57,3 +57,7 @@ input,select,textarea{border:1px solid var(--line);border-radius:var(--r);paddin
  tr{border-bottom:1px solid var(--line);padding:var(--s3) 0}td{border:0;padding:var(--s1) var(--s4)}
  td[data-l]::before{content:attr(data-l) " · ";color:var(--muted);font-size:var(--t-cap)}
 }
+
+.ask{width:min(420px,calc(100vw - 32px));margin:auto;color:var(--ink)}
+.ask::backdrop{background:rgba(31,42,55,.45)}
+.ask .row{justify-content:flex-end;margin-top:var(--s4)}

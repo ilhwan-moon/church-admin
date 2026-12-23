@@ -22,7 +22,8 @@ export function slugify(name) {
   const s = String(name).trim().toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return s;
 }
-const FIXED = { 'la': 'la', 'los angeles': 'la', 'la 중앙교회': 'la', 'lacc': 'la' };
+// 매일 성경·교회 소식 앱이 이미 쓰는 식별자(lacc)와 같아야 한다
+const FIXED = { 'la': 'lacc', 'los angeles': 'lacc', 'la 중앙교회': 'lacc', 'lacc': 'lacc' };
 export function churchId(name, region = '') {
   const raw = String(name).trim().toLowerCase();
   return FIXED[raw] || slugify(region) || slugify(name) || null;
@@ -37,6 +38,7 @@ export function validateChurch(c, existing = []) {
   const id = c.id || churchId(name, c.regionKey || '');
   if (!id) errs.push('교회 영문 식별자를 만들 수 없습니다. 영문 식별자를 직접 적어 주세요.');
   else if (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(id)) errs.push('식별자는 영문 소문자·숫자·하이픈 2~30자입니다.');
+  else if (id === 'la') errs.push('LA 중앙교회의 식별자는 lacc입니다.');
   else if (existing.some(e => e.id === id && !c.editing)) errs.push('이미 등록된 교회입니다.');
   if (c.status && !CHURCH_STATUS[c.status]) errs.push('상태 값이 올바르지 않습니다.');
   return { ok: errs.length === 0, errors: errs, id };
